@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>QuickEats — Mini Food Delivery</title>
+  <style>
+    :root{
+      --bg: #f6f8fb; --card:#fff; --accent:#0ea5a4; --muted:#6b7280;
+    }
+    *{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+    body{margin:0;background:var(--bg);color:#0f172a;padding:18px;}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;}
+    h1{font-size:20px;margin:0}
+    .main{display:grid;grid-template-columns:320px 1fr;gap:18px;}
+    .card{background:var(--card);border-radius:10px;padding:12px;box-shadow:0 6px 18px rgba(2,6,23,0.06);}
+    /* Left sidebar */
+    .sidebar .section{margin-bottom:12px}
+    .small{font-size:13px;color:var(--muted)}
+    .btn{display:inline-block;padding:8px 10px;border-radius:8px;border:0;font-weight:700;cursor:pointer}
+    .btn-primary{background:var(--accent);color:#fff}
+    .btn-ghost{background:#eef2ff;color:#3730a3}
+    /* Restaurant list */
+    .restaurant{display:flex;gap:10px;align-items:center;padding:10px;border-radius:8px;border:1px solid #eef2f3;margin-bottom:10px;}
+    .rest-thumb{width:56px;height:56px;border-radius:8px;background:linear-gradient(135deg,#fff,#f3f4f6);display:flex;align-items:center;justify-content:center;font-weight:700;color:#0f172a}
+    .rest-meta{flex:1}
+    .menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:12px}
+    .dish{background:#fff;padding:10px;border-radius:8px;border:1px solid #f3f4f6;display:flex;flex-direction:column;gap:8px}
+    .dish h4{margin:0;font-size:14px}
+    .price{font-weight:800;color:#059669}
+    /* Cart */
+    .cart-item{display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:8px;border:1px dashed #eef2f3;margin-bottom:8px}
+    .cart-summary{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-weight:800}
+    /* Forms */
+    input, textarea, select{width:100%;padding:8px;border-radius:8px;border:1px solid #e6e6e6;margin-top:6px}
+    /* Mobile */
+    @media(max-width:900px){ .main{grid-template-columns:1fr} .sidebar{order:2} .content{order:1} header{flex-direction:column;gap:10px;align-items:flex-start}}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>QuickEats — Mini Food Delivery</h1>
+      <div class="small">Demo for Tuesday assignment — modular design (client-only)</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <div id="user-area" class="small"></div>
+      <button id="btn-login" class="btn btn-ghost">Login / Register</button>
+      <button id="btn-orders" class="btn">My Orders</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="card section">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong>Search Restaurants</strong>
+          <span class="small">Filter</span>
+        </div>
+        <input id="search" placeholder="Search restaurants or dishes">
+        <div style="margin-top:10px;">
+          <label class="small">Category</label>
+          <select id="category">
+            <option value="">All</option>
+            <option>Pizza</option>
+            <option>Burgers</option>
+            <option>Indian</option>
+            <option>Dessert</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card section">
+        <strong>Cart</strong>
+        <div id="cart-list" style="margin-top:10px;"></div>
+        <div class="cart-summary" id="cart-total">Total: ₹0.00</div>
+        <div style="margin-top:10px;display:flex;gap:8px;">
+          <button id="btn-checkout" class="btn btn-primary" style="flex:1">Checkout</button>
+          <button id="btn-clear" class="btn" style="flex:0">Clear</button>
+        </div>
+        <div style="margin-top:10px">
+          <input id="discount-code" placeholder="Discount code (e.g., SAVE10)">
+          <button id="apply-discount" class="btn btn-ghost" style="margin-top:8px">Apply</button>
+        </div>
+      </div>
+
+      <div class="card section">
+        <strong>Quick Info</strong>
+        <div class="small" style="margin-top:6px">This is a client-only prototype. Data stored in localStorage. Delivery status is simulated.</div>
+      </div>
+    </aside>
+
+    <!-- Main content -->
+    <section class="content">
+      <div class="card">
+        <strong>Restaurants</strong>
+        <div id="restaurants" style="margin-top:12px"></div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <strong>Menu</strong>
+        <div id="menu" class="menu"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Modals / Panels -->
+  <div id="modal" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,0.5);align-items:center;justify-content:center">
+    <div style="width:420px" class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong id="modal-title">Modal</strong>
+        <button onclick="closeModal()" class="btn">Close</button>
+      </div>
+      <div id="modal-body" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <script>
+  /***** Data (would be server-side in real app) *****/
+  const SAMPLE_RESTAURANTS = [
+    { id:'r1', name:'Pizza Palace', category:'Pizza', rating:4.4, eta:25,
+      menu: [
+        { id:'m1', name:'Margherita', price:299 },
+        { id:'m2', name:'Pepperoni', price:349 },
+        { id:'m3', name:'Cheesy Garlic Bread', price:129 }
+      ]},
+    { id:'r2', name:'Burger Barn', category:'Burgers', rating:4.2, eta:20,
+      menu: [
+        { id:'m4', name:'Classic Burger', price:249 },
+        { id:'m5', name:'Cheese Fries', price:119 },
+        { id:'m6', name:'Double Patty', price:349 }
+      ]},
+    { id:'r3', name:'Curry Corner', category:'Indian', rating:4.6, eta:30,
+      menu: [
+        { id:'m7', name:'Butter Chicken', price:399 },
+        { id:'m8', name:'Paneer Tikka', price:289 },
+        { id:'m9', name:'Naan', price:39 }
+      ]},
+    { id:'r4', name:'Sweet Tooth', category:'Dessert', rating:4.8, eta:15,
+      menu: [
+        { id:'m10', name:'Chocolate Brownie', price:129 },
+        { id:'m11', name:'Ice Cream Scoop', price:89 },
+        { id:'m12', name:'Cheesecake Slice', price:179 }
+      ]}
+  ];
+
+  /***** Simple localStorage wrapper (Data Persistence Module) *****/
+  const DB = {
+    save(k, v){ localStorage.setItem(k, JSON.stringify(v)); },
+    load(k, fallback){ const s = localStorage.getItem(k); return s ? JSON.parse(s) : fallback; }
+  };
+
+  /***** User Module (client-side mock) *****/
+  const UserModule = (function(){
+    let user = DB.load('qe_user', null);
+
+    function register(name, email, pass){
+      const users = DB.load('qe_users', []);
+      if(users.find(u=>u.email===email)) return { ok:false, msg:'Email exists' };
+      users.push({ id:'U'+Date.now(), name, email, pass });
+      DB.save('qe_users', users);
+      user = { id:'U'+Date.now(), name, email }; // logged in
+      DB.save('qe_user', user);
+      return { ok:true, user };
+    }
+    function login(email, pass){
+      const users = DB.load('qe_users', []);
+      const found = users.find(u => u.email===email && u.pass===pass);
+      if(!found) return { ok:false, msg:'Invalid credentials' };
+      user = { id:found.id, name:found.name, email:found.email };
+      DB.save('qe_user', user);
+      return { ok:true, user };
+    }
+    function logout(){ user=null; DB.save('qe_user', null); }
+    function getUser(){ return user; }
+    return { register, login, logout, getUser };
+  })();
+
+  /***** Restaurant Module *****/
+  const RestaurantModule = (function(){
+    const data = DB.load('qe_restaurants', SAMPLE_RESTAURANTS);
+    function list(q='', category=''){
+      const ql = q.trim().toLowerCase();
+      return data.filter(r => {
+        if(category && r.category !== category) return false;
+        if(!ql) return true;
+        return r.name.toLowerCase().includes(ql) || r.menu.some(d=>d.name.toLowerCase().includes(ql));
+      });
+    }
+    function getMenu(restaurantId){
+      const r = data.find(x=>x.id===restaurantId);
+      return r ? r.menu : [];
+    }
+    return { list, getMenu };
+  })();
+
+  /***** Order Module *****/
+  const OrderModule = (function(){
+    let cart = DB.load('qe_cart', []);
+    let orders = DB.load('qe_orders', []);
+    function addToCart(item){
+      const existing = cart.find(c=>c.id===item.id);
+      if(existing) existing.qty += 1;
+      else cart.push({...item, qty:1});
+      DB.save('qe_cart', cart);
+    }
+    function updateQty(id, qty){
+      cart = cart.map(c => c.id===id ? ({...c, qty}) : c).filter(c=>c.qty>0);
+      DB.save('qe_cart', cart);
+    }
+    function clearCart(){ cart = []; DB.save('qe_cart', cart); }
+    function getCart(){ return cart; }
+    function placeOrder(customer){
+      if(!customer) throw new Error('No customer provided');
+      if(cart.length===0) throw new Error('Cart empty');
+      const total = cart.reduce((s,it)=>s+it.price*it.qty,0);
+      const order = {
+        id: 'ORD'+Date.now().toString().slice(-6),
+        items: JSON.parse(JSON.stringify(cart)),
+        total,
+        customer,
+        status:'pending',
+        createdAt: new Date().toISOString()
+      };
+      orders.unshift(order);
+      DB.save('qe_orders', orders);
+      clearCart();
+      // start delivery simulation
+      DeliveryModule.simulateProgress(order.id);
+      return order;
+    }
+    function getOrders(){ return orders; }
+    function loadState(){ cart = DB.load('qe_cart', []); orders = DB.load('qe_orders', []); }
+    loadState();
+    return { addToCart, updateQty, clearCart, getCart, placeOrder, getOrders };
+  })();
+
+  /***** Payment Module *****/
+  const PaymentModule = (function(){
+    const DISCOUNTS = { 'SAVE10': 0.10, 'FLAT50': 50 };
+    function applyDiscount(code, amount){
+      if(!code) return { ok:false, total:amount, msg:'No code' };
+      code = code.trim().toUpperCase();
+      if(DISCOUNTS[code] && DISCOUNTS[code] < 1){
+        const total = +(amount * (1 - DISCOUNTS[code])).toFixed(2);
+        return { ok:true, total, msg:'Percent discount applied' };
+      } else if(DISCOUNTS[code] && DISCOUNTS[code] >= 1){
+        const total = Math.max(0, amount - DISCOUNTS[code]);
+        return { ok:true, total, msg:'Flat discount applied' };
+      }
+      return { ok:false, total:amount, msg:'Invalid code' };
+    }
+    function processPayment(details){
+      // simulate payment processing delay
+      return new Promise((resolve)=> setTimeout(()=> resolve({ ok:true, txn:'TXN'+Date.now().toString().slice(-5) }), 900));
+    }
+    return { applyDiscount, processPayment };
+  })();
+
+  /***** Delivery Module *****/
+  const DeliveryModule = (function(){
+    // Simulate progress: pending -> picked -> on-route -> delivered
+    function simulateProgress(orderId){
+      const ords = DB.load('qe_orders', []);
+      function updateStatus(newStatus){
+        const o = ords.find(x=>x.id===orderId); if(!o) return;
+        o.status = newStatus; DB.save('qe_orders', ords); renderOrdersUI();
+      }
+      setTimeout(()=> updateStatus('picked'), 4000);
+      setTimeout(()=> updateStatus('on-route'), 9000);
+      setTimeout(()=> updateStatus('delivered'), 16000);
+    }
+    function trackOrder(orderId){
+      const ords = DB.load('qe_orders', []);
+      return ords.find(x=>x.id===orderId);
+    }
+    return { simulateProgress, trackOrder };
+  })();
+
+  /**************** UI Rendering & Hooks ****************/
+  const el = id => document.getElementById(id);
+  function money(v){ return '₹'+(v||0).toFixed(2); }
+
+  // Restaurants list
+  function renderRestaurants(){
+    const q = el('search').value || '';
+    const cat = el('category').value || '';
+    const list = RestaurantModule.list(q, cat);
+    const root = el('restaurants'); root.innerHTML = '';
+    list.forEach(r=>{
+      const div = document.createElement('div'); div.className='restaurant';
+      div.innerHTML = `
+        <div class="rest-thumb">${r.name.split(' ')[0].slice(0,2)}</div>
+        <div class="rest-meta">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div><strong>${r.name}</strong><div class="small">${r.category} · ${r.rating}★ · ${r.eta} mins</div></div>
+            <div><button class="btn btn-ghost" data-id="${r.id}">View Menu</button></div>
+          </div>
+        </div>
+      `;
+      root.appendChild(div);
+    });
+  }
+
+  // Menu
+  let currentRestaurantId = null;
+  function renderMenu(restaurantId){
+    currentRestaurantId = restaurantId;
+    const menu = RestaurantModule.getMenu(restaurantId);
+    const root = el('menu'); root.innerHTML = '';
+    menu.forEach(d=>{
+      const card = document.createElement('div'); card.className='dish';
+      card.innerHTML = `<h4>${d.name}</h4><div class="small">Item ID: ${d.id}</div><div style="display:flex;justify-content:space-between;align-items:center"><div class="price">${money(d.price)}</div><div><button class="btn btn-ghost" data-add="${d.id}">Add</button></div></div>`;
+      root.appendChild(card);
+    });
+  }
+
+  // Cart UI
+  function renderCart(){
+    const cart = OrderModule.getCart();
+    const root = el('cart-list'); root.innerHTML = '';
+    cart.forEach(c=>{
+      const div = document.createElement('div'); div.className='cart-item';
+      div.innerHTML = `<div><strong>${c.name}</strong><div class="small">Qty: <input style="width:48px" type="number" min="1" value="${c.qty}" data-q="${c.id}"></div></div><div>${money(c.price*c.qty)}<div><button class="btn" data-remove="${c.id}">Remove</button></div></div>`;
+      root.appendChild(div);
+    });
+    const total = cart.reduce((s,i)=>s+(i.price*i.qty),0);
+    el('cart-total').textContent = 'Total: '+money(total);
+  }
+
+  // Orders view
+  function renderOrdersUI(){
+    const orders = DB.load('qe_orders', []);
+    // simple modal content
+    let html = '';
+    if(orders.length===0) html = '<div class="small">No orders yet</div>';
+    else {
+      orders.forEach(o=>{
+        html += `<div style="border-bottom:1px dashed #eef2f3;padding:8px 0">
+          <div style="display:flex;justify-content:space-between"><strong>${o.id}</strong><span class="small">${new Date(o.createdAt).toLocaleString()}</span></div>
+          <div class="small">Status: <strong>${o.status}</strong></div>
+          <div class="small">Total: ${money(o.total)}</div>
+          <div style="margin-top:6px"><button class="btn btn-ghost" data-view="${o.id}">Details</button></div>
+        </div>`;
+      });
+    }
+    el('modal-title').innerText = 'My Orders';
+    el('modal-body').innerHTML = html;
+    showModal();
+  }
+
+  // Modal helpers
+  function showModal(){ el('modal').style.display='flex'; }
+  function closeModal(){ el('modal').style.display='none'; }
+
+  /** Hooks **/
+  document.addEventListener('click', (e)=>{
+    // view menu
+    if(e.target.matches('[data-id]')) {
+      const id = e.target.dataset.id;
+      renderMenu(id);
+      window.scrollTo({top:400, behavior:'smooth'});
+    }
+    // add dish
+    if(e.target.matches('[data-add]')) {
+      const mid = e.target.dataset.add;
+      // find current restaurant menu item
+      const menu = RestaurantModule.getMenu(currentRestaurantId);
+      const item = menu.find(m=>m.id===mid);
+      OrderModule.addToCart({...item, restaurantId: currentRestaurantId});
+      renderCart();
+    }
+    // remove item
+    if(e.target.matches('[data-remove]')) {
+      const id = e.target.dataset.remove;
+      OrderModule.updateQty(id, 0);
+      renderCart();
+    }
+    // change qty input
+    if(e.target.matches('input[data-q]')) {
+      // handled by input event below
+    }
+    // login button
+    if(e.target.id === 'btn-login'){
+      const user = UserModule.getUser();
+      if(user){
+        UserModule.logout();
+        renderUserArea();
+        alert('Logged out');
+      } else {
+        openAuthModal();
+      }
+    }
+    // orders button
+    if(e.target.id === 'btn-orders'){
+      if(!UserModule.getUser()) { alert('Please login first'); openAuthModal(); return; }
+      renderOrdersUI();
+    }
+    // checkout
+    if(e.target.id === 'btn-checkout'){
+      if(!UserModule.getUser()){ alert('Please login to checkout'); openAuthModal(); return; }
+      const cart = OrderModule.getCart();
+      if(cart.length===0){ alert('Cart empty'); return; }
+      openCheckoutModal();
+    }
+    // clear cart
+    if(e.target.id === 'btn-clear'){ OrderModule.clearCart(); renderCart(); }
+    // apply discount
+    if(e.target.id === 'apply-discount'){
+      const code = el('discount-code').value.trim();
+      const cart = OrderModule.getCart();
+      const total = cart.reduce((s,i)=>s+i.price*i.qty,0);
+      const res = PaymentModule.applyDiscount(code, total);
+      if(res.ok){
+        el('cart-total').textContent = 'Total: '+money(res.total) + ' ('+res.msg+')';
+      } else {
+        alert(res.msg);
+      }
+    }
+    // modal close handled with the close button
+    // modal actions: view order details
+    if(e.target.matches('[data-view]')){
+      const id = e.target.dataset.view;
+      const o = DB.load('qe_orders', []).find(x=>x.id===id);
+      if(!o) return;
+      let items = o.items.map(it=>`${it.name} × ${it.qty}`).join('\n');
+      alert(`Order ${o.id}\nStatus: ${o.status}\nTotal: ${money(o.total)}\n\nItems:\n${items}\n\nDeliver to:\n${o.customer.name}`);
+    }
+  });
+
+  // qty input change
+  document.addEventListener('input', (e)=>{
+    if(e.target.matches('input[data-q]')){
+      const id = e.target.dataset.q;
+      let qty = parseInt(e.target.value) || 1;
+      if(qty < 1) qty = 1;
+      OrderModule.updateQty(id, qty);
+      renderCart();
+    }
+  });
+
+  // search and filter hooks
+  el('search').addEventListener('input', ()=> renderRestaurants());
+  el('category').addEventListener('change', ()=> renderRestaurants());
+
+  // auth modal
+  function openAuthModal(){
+    el('modal-title').innerText = 'Login / Register';
+    el('modal-body').innerHTML = `
+      <div>
+        <label class="small">Name (for registration)</label>
+        <input id="auth-name" placeholder="Your name">
+        <label class="small">Email</label>
+        <input id="auth-email" placeholder="email@example.com">
+        <label class="small">Password</label>
+        <input id="auth-pass" type="password" placeholder="password">
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button id="btn-do-register" class="btn btn-primary">Register</button>
+          <button id="btn-do-login" class="btn btn-ghost">Login</button>
+        </div>
+      </div>
+    `;
+    showModal();
+    // attach simple handlers
+    setTimeout(()=> {
+      el('btn-do-register').addEventListener('click', ()=>{
+        const name = el('auth-name').value.trim();
+        const email = el('auth-email').value.trim();
+        const pass = el('auth-pass').value;
+        if(!name||!email||!pass) return alert('Fill all');
+        const res = UserModule.register(name,email,pass);
+        if(!res.ok) return alert(res.msg);
+        closeModal(); renderUserArea();
+      });
+      el('btn-do-login').addEventListener('click', ()=>{
+        const email = el('auth-email').value.trim();
+        const pass = el('auth-pass').value;
+        if(!email||!pass) return alert('Fill all');
+        const res = UserModule.login(email,pass);
+        if(!res.ok) return alert(res.msg);
+        closeModal(); renderUserArea();
+      });
+    }, 200);
+  }
+
+  // checkout modal
+  function openCheckoutModal(){
+    const cart = OrderModule.getCart();
+    const total = cart.reduce((s,i)=>s+i.price*i.qty,0);
+    el('modal-title').innerText = 'Checkout';
+    el('modal-body').innerHTML = `
+      <div>
+        <div class="small">Items: ${cart.length}</div>
+        <div class="small">Total: ${money(total)}</div>
+        <label class="small">Name</label><input id="chk-name" value="${UserModule.getUser().name}">
+        <label class="small">Address</label><textarea id="chk-address" rows="3"></textarea>
+        <label class="small">Payment (simulate)</label><input id="chk-card" placeholder="Card placeholder">
+        <div style="display:flex;gap:8px;margin-top:8px"><button id="btn-pay" class="btn btn-primary">Pay & Place Order</button><button onclick="closeModal()" class="btn">Cancel</button></div>
+      </div>
+    `;
+    showModal();
+    setTimeout(()=> {
+      el('btn-pay').addEventListener('click', async ()=>{
+        const name = el('chk-name').value.trim();
+        const addr = el('chk-address').value.trim();
+        if(!name||!addr) return alert('Enter name and address');
+        // apply payment (simulate)
+        const pay = await PaymentModule.processPayment({card: el('chk-card').value});
+        if(!pay.ok) return alert('Payment failed');
+        const order = OrderModule.placeOrder({ name, address: addr, userId: UserModule.getUser().id });
+        DB.save('qe_orders', DB.load('qe_orders', [])); // ensure saved
+        closeModal();
+        alert('Order placed! ID: ' + order.id);
+        renderCart();
+      });
+    },200);
+  }
+
+  // render user area
+  function renderUserArea(){
+    const user = UserModule.getUser();
+    el('user-area').innerText = user ? user.name : 'Guest';
+    el('btn-login').innerText = user ? 'Logout' : 'Login / Register';
+  }
+
+  // initialize
+  renderRestaurants();
+  renderCart();
+  renderUserArea();
+
+  // If there are pending orders when page loads, resume simulation (small restart)
+  (function resumePending(){
+    const orders = DB.load('qe_orders', []);
+    orders.filter(o => o.status === 'pending' || o.status === 'picked' || o.status === 'on-route')
+      .forEach(o => DeliveryModule.simulateProgress(o.id));
+  })();
+
+  </script>
+</body>
+</html>
